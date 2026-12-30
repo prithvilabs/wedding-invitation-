@@ -1242,9 +1242,10 @@ body {
     height: 8px;
   }
 
+  /* Phones: readable labels (was 0.52rem, about 8px) */
   .countdown-label {
-    font-size: 0.52rem;
-    letter-spacing: 0.18em;
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
   }
 
   .muhurtham-calendar-btn {
@@ -1274,8 +1275,8 @@ body {
   }
 
   .countdown-label {
-    font-size: 0.48rem;
-    letter-spacing: 0.12em;
+    font-size: 0.64rem;
+    letter-spacing: 0.06em;
   }
 }
 
@@ -3249,7 +3250,9 @@ body {
   justify-content: center;
   color: #D5B46B;
   text-decoration: none;
-  padding: 4px;
+  /* a 44px tap area around the 14px icon; the negative margin keeps the layout as before */
+  padding: 15px;
+  margin: -11px;
   border-radius: 4px;
   line-height: 1;
   transition: transform 0.2s ease, color 0.2s ease, filter 0.2s ease;
@@ -4058,4 +4061,21 @@ body {
 .rsvp-section .summary-blessing svg {
   color: var(--gold-dark);
   flex-shrink: 0;
+}
+
+/* Phones: the floating music button steps aside while the RSVP or footer is on
+   screen, or while a field has the keyboard, so it never covers a field */
+@media (max-width: 600px) {
+  .floating-music-dock {
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+
+  .floating-music-dock.is-tucked {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  .floating-music-dock.is-tucked .floating-music-icon-btn {
+    pointer-events: none !important;
+  }
 }
