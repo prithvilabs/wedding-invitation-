@@ -1,18 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
-import {
-  Send,
-  ArrowUpRight,
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  X,
-  Loader2,
-  RotateCcw,
-  Gift,
-  HeartHandshake,
-  PartyPopper
-} from 'lucide-react';
+import { Send, ArrowUpRight, ArrowLeft, ArrowRight, Check, X, Loader2, RotateCcw, Minus, Plus } from 'lucide-react';
 import AnimatedSection from '../animations/AnimatedSection';
 import petalSoft from '../../assets/petal_2.png';
 import petalDeep from '../../assets/petal_4.png';
@@ -67,20 +55,14 @@ const validateAndNormalizePhone = (rawPhone) => {
 };
 
 /*
- * The RSVP is asked one question at a time.
- * YES guests answer all seven; guests who can't come give their name and an optional note.
+ * RSVP in at most two pages, designed for phones first.
+ *   Page 1: "Will you be joining us?" and the guest's name.
+ *           Guests who can't come send their reply from here (an optional note is one tap away).
+ *   Page 2: only for guests who are coming: how many (including them), which
+ *           celebrations, an optional phone number and an optional message.
+ * The Google Sheet columns and values are the same as before; the Blessing
+ * column (I) is no longer asked and is sent blank.
  */
-const QUESTIONS = {
-  attend: 'Will you be celebrating with us?',
-  name: 'What should we call you?',
-  phone: 'How can we reach you? (Optional)',
-  guests: 'How many of you will be joining us?',
-  events: 'Which celebrations will you be attending?',
-  blessing: 'How would you like to shower us with blessings?',
-  note: 'Leave us a little love note'
-};
-const FLOW_YES = ['attend', 'name', 'phone', 'guests', 'events', 'blessing', 'note'];
-const FLOW_NO = ['attend', 'name', 'note'];
 
 /** The three celebrations from the wedding schedule (same wording the sheet already uses) */
 const EVENT_OPTIONS = [
@@ -88,20 +70,31 @@ const EVENT_OPTIONS = [
   'Wedding Ceremony — 28 Jan',
   'Post-Wedding Reception — 7 Feb'
 ];
+const MAX_GUESTS = 25;
+const ACCEPT = 'Joyfully Accept';
+const DECLINE = 'Regretfully Decline';
 
-/** Blessing choices, each with a line icon (stored in the sheet as plain text) */
-const BLESSING_OPTIONS = [
-  { value: 'A wrapped surprise', Icon: Gift },
-  { value: 'A little something for our new beginning', Icon: HeartHandshake },
-  { value: 'My presence is your present!', Icon: PartyPopper }
-];
-const blessingIcon = (value) => BLESSING_OPTIONS.find((b) => b.value === value)?.Icon;
-
-/** Venue direction links (same destinations as before) */
+/** Venue direction links (same destinations as before), each with the celebrations held there */
 const VENUES = [
-  { name: 'Shri Umadri Mahal', city: 'Chennai', place: 'Chennai, Tamil Nadu', url: 'https://maps.google.com/?q=Shri+Umadri+Mahal+Chennai' },
-  { name: 'Anand Grand Palace', city: 'Hosur', place: 'Hosur, Tamil Nadu', url: 'https://maps.google.com/?q=Anand+Grand+Palace+Hosur+Tamil+Nadu' }
+  { name: 'Shri Umadri Mahal', city: 'Chennai', when: '27 & 28 Jan', url: 'https://maps.google.com/?q=Shri+Umadri+Mahal+Chennai' },
+  { name: 'Anand Grand Palace', city: 'Hosur', when: '7 Feb', url: 'https://maps.google.com/?q=Anand+Grand+Palace+Hosur+Tamil+Nadu' }
 ];
+
+/** WhatsApp number for guests who prefer to reply there */
+const WHATSAPP_NUMBER = '919025228713';
+
+/** The WhatsApp message follows the guest's answer and carries their name */
+const whatsappHref = ({ attending, name, guests }) => {
+  const who = name ? `, this is ${name}` : '';
+  let text = `Hi Prithvi & Harshini${who}. About your wedding RSVP:`;
+  if (attending === DECLINE) {
+    text = `Hi Prithvi & Harshini${who}. Sadly I won't be able to make it to your wedding, but sending you both all my love and blessings!`;
+  } else if (attending === ACCEPT) {
+    const party = guests > 1 ? ` (${guests} of us)` : '';
+    text = `Hi Prithvi & Harshini${who}. We joyfully confirm our presence for your wedding celebrations${party}!`;
+  }
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+};
 
 /** A gilded map pin with a small lotus inside: the venue buttons' icon */
 function VenuePinIcon() {
@@ -137,23 +130,8 @@ function VenuePinIcon() {
   );
 }
 
-const pad2 = (n) => String(n).padStart(2, '0');
 const ASSET_BASE = import.meta.env.BASE_URL;
 const EASE_SOFT = [0.22, 1, 0.36, 1];
-
-/** A small rose sprig, the YES button's floral accent */
-function RoseSprig({ className }) {
-  return (
-    <svg className={className} viewBox="0 0 40 28" aria-hidden="true">
-      <path d="M4 24 C12 18 20 16 30 10" fill="none" stroke="#7f9a62" strokeWidth="1.3" strokeLinecap="round" />
-      <ellipse cx="13" cy="18" rx="4.4" ry="2" fill="#8fab70" transform="rotate(-32 13 18)" />
-      <ellipse cx="21" cy="17.5" rx="4" ry="1.8" fill="#7f9a62" transform="rotate(24 21 17.5)" />
-      <circle cx="31" cy="9" r="5" fill="#f2b8c3" />
-      <circle cx="31" cy="9" r="2.6" fill="#de7f95" />
-      <circle cx="24" cy="12" r="2.4" fill="#fffaf0" />
-    </svg>
-  );
-}
 
 /** Hanging lantern for the ambient background (its glow flickers softly) */
 function AmbientLantern({ className }) {
@@ -202,420 +180,231 @@ function RsvpAmbience({ targetRef, reduceMotion }) {
   );
 }
 
-/*
- * Playful NO button: the first time a guest reaches for NO it dodges around a
- * small playground under the buttons for NO_JOKE_MS, then returns home and
- * behaves normally. Runs once per page visit; skipped for keyboard use and
- * for reduced-motion users, so declining is never blocked.
- */
-const NO_JOKE_MS = 6000; // safety net: the joke never lasts longer than this
-const NO_MAX_DODGES = 3; // three playful moves; the next reach brings it home for good
-const NO_STAGE_HEIGHT = { desktop: 128, phone: 140 }; // keep in sync with .rsvp-yesno-row.is-playing
-const NO_HINT_BOX = { w: 170, h: 26 };
-let noJokeUsed = false;
-
 const INITIAL_FORM = {
-  fullName: '',
-  phoneNumber: '',
-  // Chosen in question 1; stored as the original 'Joyfully Accept' / 'Regretfully Decline'
-  // values so the Attendance column stays consistent with earlier responses
+  // Stored as 'Joyfully Accept' / 'Regretfully Decline' so the sheet's Attendance column stays consistent
   attending: '',
-  guestCount: '',
-  events: [],
-  blessing: '',
+  fullName: '',
+  // Includes the guest themself
+  guestCount: 1,
+  // All three start ticked: most guests come to all, the rest untick
+  events: [...EVENT_OPTIONS],
+  phoneNumber: '',
   wishesMessage: ''
 };
 
 export default function RSVP() {
+  const reduceMotion = useReducedMotion();
+  const [page, setPage] = useState(1);
   const [formData, setFormData] = useState(INITIAL_FORM);
-
-  // One question at a time: index into the current flow
-  const [qIndex, setQIndex] = useState(0);
-  const stepHeadingRef = useRef(null);
-  const hasNavigatedRef = useRef(false);
-
+  const [showDeclineNote, setShowDeclineNote] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false); // blocks a second tap before React re-renders
   const [isSuccess, setIsSuccess] = useState(false);
-  const [formStatus, setFormStatus] = useState(null);
   const [submittedData, setSubmittedData] = useState(null);
-
-  const isAttending = formData.attending === 'Joyfully Accept';
-  const flow = formData.attending === 'Regretfully Decline' ? FLOW_NO : FLOW_YES;
-  const current = flow[Math.min(qIndex, flow.length - 1)];
-  const isLastQuestion = qIndex === flow.length - 1;
-
-  // After sending, move keyboard / screen-reader focus to the confirmation heading.
-  // (Between questions, focus moves when the new question has animated in: see onAnimationStart.)
-  useEffect(() => {
-    if (!hasNavigatedRef.current) return;
-    stepHeadingRef.current?.focus({ preventScroll: true });
-  }, [isSuccess]);
+  const [error, setError] = useState(null); // { message, field }
 
   const shellRef = useRef(null);
+  const focusRef = useRef(null);
+  const hasNavigatedRef = useRef(false);
 
-  // Runaway NO button state
-  const reduceMotion = useReducedMotion();
-  const yesNoRowRef = useRef(null);
-  const yesBtnRef = useRef(null);
-  const noBtnRef = useRef(null);
-  const noJokeTimerRef = useRef(null);
-  const lastDodgeRef = useRef(0);
-  const dodgeCountRef = useRef(0);
-  const noOffsetRef = useRef({ x: 0, y: 0 });
-  const [noJoke, setNoJoke] = useState(() => (noJokeUsed ? 'done' : 'idle')); // 'idle' | 'running' | 'done'
-  const [noOffset, setNoOffset] = useState({ x: 0, y: 0 });
+  const isAttending = formData.attending === ACCEPT;
+  const isDeclining = formData.attending === DECLINE;
 
-  useEffect(() => () => clearTimeout(noJokeTimerRef.current), []);
-
-  const moveNo = (offset) => {
-    noOffsetRef.current = offset;
-    setNoOffset(offset);
-  };
-
-  // Pick a new spot inside the playground: never over YES or the hint, never off-screen
-  const dodgeNo = () => {
-    const row = yesNoRowRef.current;
-    const no = noBtnRef.current;
-    const yes = yesBtnRef.current;
-    if (!row || !no || !yes) return;
-
-    // Playground = the full width of the step (inside the card) x the expanded row height.
-    // Coordinates below are relative to the row's top-left corner.
-    const stage = row.parentElement;
-    const rowRect = row.getBoundingClientRect();
-    const stageRect = stage.getBoundingClientRect();
-    const minX = stageRect.left - rowRect.left;
-    const stageH = window.innerWidth <= 560 ? NO_STAGE_HEIGHT.phone : NO_STAGE_HEIGHT.desktop;
-    const w = no.offsetWidth;
-    const h = no.offsetHeight;
-    const maxX = minX + stage.clientWidth - w;
-    const homeX = no.offsetLeft; // layout position, ignores the transform
-    const homeY = no.offsetTop;
-
-    // Stay on screen as well as inside the card
-    let minY = Math.max(0, 8 - rowRect.top);
-    let maxY = Math.min(stageH - h, window.innerHeight - 8 - rowRect.top - h);
-    if (maxY < minY) {
-      minY = 0;
-      maxY = stageH - h;
+  // After a page change or sending, move focus to the new heading and bring it
+  // into view on phones (clear of the fixed header)
+  useEffect(() => {
+    if (!hasNavigatedRef.current) return;
+    const el = focusRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const top = el.getBoundingClientRect().top;
+    if (top < 84 || top > window.innerHeight * 0.5) {
+      window.scrollBy({ top: top - 96, behavior: reduceMotion ? 'auto' : 'smooth' });
     }
+  }, [page, isSuccess, reduceMotion]);
 
-    const pad = 8;
-    const blocked = [
-      { x: yes.offsetLeft - pad, y: yes.offsetTop - pad, w: yes.offsetWidth + pad * 2, h: yes.offsetHeight + pad * 2 },
-      { x: 0, y: stageH - NO_HINT_BOX.h, w: NO_HINT_BOX.w, h: NO_HINT_BOX.h }
-    ];
-    const cur = { x: homeX + noOffsetRef.current.x, y: homeY + noOffsetRef.current.y };
-    const minJump = Math.min(80, (maxX - minX) / 3);
-
-    let fallback = null;
-    for (let i = 0; i < 80; i++) {
-      const x = minX + Math.random() * Math.max(0, maxX - minX);
-      const y = minY + Math.random() * Math.max(0, maxY - minY);
-      if (blocked.some((b) => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y)) continue;
-      const pos = { x: Math.round(x - homeX), y: Math.round(y - homeY) };
-      if (Math.hypot(x - cur.x, y - cur.y) >= minJump) {
-        moveNo(pos);
-        return;
-      }
-      fallback = fallback || pos;
-    }
-    if (fallback) moveNo(fallback);
+  const update = (field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (error) setError(null);
   };
 
-  // Mouse: only a real movement onto NO counts. Browsers send zero-movement "hover"
-  // events when the page scrolls under a resting cursor; those must not start the joke.
-  const handleNoPointerMove = (e) => {
-    if (e.pointerType !== 'mouse') return;
-    if (!e.movementX && !e.movementY) return;
-    handleNoReach();
-  };
+  const chooseAttendance = (value) => update('attending', value);
 
-  // End the joke: NO glides back to its normal spot and stays there, fully clickable
-  const endNoJoke = () => {
-    clearTimeout(noJokeTimerRef.current);
-    setNoJoke('done');
-    moveNo({ x: 0, y: 0 });
-  };
+  const stepGuests = (delta) =>
+    update('guestCount', Math.min(MAX_GUESTS, Math.max(1, (Number(formData.guestCount) || 1) + delta)));
 
-  const handleNoReach = () => {
-    if (noJoke === 'done' || reduceMotion) return;
-    if (Date.now() - lastDodgeRef.current < 250) return; // pointerenter + pointerdown + click of one touch
-    lastDodgeRef.current = Date.now();
+  const toggleEvent = (eventName) =>
+    update(
+      'events',
+      formData.events.includes(eventName)
+        ? formData.events.filter((x) => x !== eventName)
+        : EVENT_OPTIONS.filter((x) => x === eventName || formData.events.includes(x)) // keep schedule order
+    );
 
-    if (noJoke === 'idle') {
-      noJokeUsed = true;
-      dodgeCountRef.current = 0;
-      setNoJoke('running');
-      noJokeTimerRef.current = setTimeout(endNoJoke, NO_JOKE_MS);
-    }
-    // Three dodges, then the next reach is the 4th and final movement: back home, for good
-    if (dodgeCountRef.current >= NO_MAX_DODGES) {
-      endNoJoke();
-      return;
-    }
-    dodgeCountRef.current += 1;
-    dodgeNo();
-  };
-
-  const handleNoClick = (e) => {
-    // Mouse / touch during the joke: dodge instead. Keyboard (detail 0) always selects NO.
-    if (noJoke !== 'done' && !reduceMotion && e.detail !== 0) {
-      handleNoReach();
-      return;
-    }
-    // The tap that ends the joke only sends NO home; choosing NO takes a fresh tap
-    if (e.detail !== 0 && Date.now() - lastDodgeRef.current < 350) return;
-    chooseAttendance('Regretfully Decline');
-  };
-
-  const goTo = (index) => {
-    hasNavigatedRef.current = true;
-    setFormStatus(null);
-    setQIndex(index);
-  };
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value
-    }));
-    if (formStatus?.type === 'error') {
-      setFormStatus(null);
-    }
-  };
-
-  // Question 1: either answer moves on to "What should we call you?"
-  const chooseAttendance = (val) => {
-    setFormData((prev) => ({ ...prev, attending: val }));
-    goTo(1);
-  };
-
-  const toggleEvent = (eventName) => {
-    setFormData((prev) => ({
-      ...prev,
-      events: prev.events.includes(eventName)
-        ? prev.events.filter((x) => x !== eventName)
-        : EVENT_OPTIONS.filter((x) => x === eventName || prev.events.includes(x)) // keep schedule order
-    }));
-    setFormStatus(null);
-  };
-
-  const chooseBlessing = (value) => {
-    setFormData((prev) => ({ ...prev, blessing: value }));
-    setFormStatus(null);
-  };
-
-  // Validation for one question; returns an error message, or null when it can continue
-  const validateQuestion = (id) => {
-    if (id === 'attend' && !formData.attending) return 'Please let us know if you can make it.';
-    if (id === 'name' && formData.fullName.trim().length < 2) return 'Please provide your full name.';
-    if (id === 'phone' && formData.phoneNumber.trim() && !validateAndNormalizePhone(formData.phoneNumber).isValid) {
-      return 'Please enter a valid 10-digit mobile number (e.g. 9876543210 or +91 9876543210), or leave it blank.';
-    }
-    if (id === 'guests') {
-      const parsed = parseInt(formData.guestCount, 10);
-      if (!parsed || parsed < 1 || parsed > 25) return 'Please enter the number of guests attending (1 to 25).';
-    }
-    if (id === 'events' && formData.events.length === 0) return 'Please choose at least one celebration.';
-    if (id === 'blessing' && !formData.blessing) return 'Please choose one to continue.';
+  const validatePage1 = () => {
+    if (!formData.attending) return { message: 'Please let us know if you can join us.', field: 'attending' };
+    if (formData.fullName.trim().length < 2) return { message: 'Please enter your full name.', field: 'fullName' };
     return null;
   };
 
-  // Continue (and Enter in a field) moves to the next question; the last one sends the RSVP
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (isSubmitting) return;
-    setFormStatus(null);
-
-    if (current === 'attend') return; // answered with the YES / NO buttons
-    const error = validateQuestion(current);
-    if (error) {
-      setFormStatus({ type: 'error', message: error });
-      return;
+  const validatePage2 = () => {
+    const guests = Number(formData.guestCount);
+    if (!Number.isInteger(guests) || guests < 1 || guests > MAX_GUESTS) {
+      return { message: `Please choose how many of you are coming (1 to ${MAX_GUESTS}).`, field: 'guestCount' };
     }
-    if (!isLastQuestion) {
-      goTo(qIndex + 1);
-      return;
+    if (formData.events.length === 0) return { message: 'Please choose at least one celebration.', field: 'events' };
+    if (formData.phoneNumber.trim() && !validateAndNormalizePhone(formData.phoneNumber).isValid) {
+      return { message: 'Please enter a valid mobile number (e.g. 9876543210 or +91 9876543210), or leave it blank.', field: 'phoneNumber' };
     }
+    return null;
+  };
 
-    // Final check of every question in this flow
-    const firstInvalid = flow.findIndex((id) => validateQuestion(id));
-    if (firstInvalid !== -1) {
-      goTo(firstInvalid);
-      setFormStatus({ type: 'error', message: validateQuestion(flow[firstInvalid]) });
-      return;
-    }
+  const goToPage = (n) => {
+    hasNavigatedRef.current = true;
+    setError(null);
+    setPage(n);
+  };
 
+  const send = async () => {
+    if (submittingRef.current) return; // no duplicate submissions
     const trimmedName = formData.fullName.trim();
-    const phoneNormalized = formData.phoneNumber.trim()
-      ? validateAndNormalizePhone(formData.phoneNumber).normalized
-      : '';
-    const guests = isAttending ? parseInt(formData.guestCount, 10) : 0;
+    const guests = isAttending ? Number(formData.guestCount) : 0;
+    const phone = isAttending && formData.phoneNumber.trim() ? validateAndNormalizePhone(formData.phoneNumber).normalized : '';
     const eventsText = !isAttending
       ? 'Not Attending'
       : formData.events.length === EVENT_OPTIONS.length
         ? 'All Events'
         : formData.events.join(', ');
 
-    // Build final submission payload matching Google Sheet columns
+    // Same fields and values the Google Sheet script already reads
     const payload = {
       fullName: trimmedName,
-      mobile: phoneNormalized,
-      mobileNumber: phoneNormalized,
+      mobile: phone,
+      mobileNumber: phone,
       attendance: formData.attending,
       guests: String(guests),
       guestCount: guests,
       events: eventsText,
       wishes: formData.wishesMessage.trim(),
       source: 'Wedding Website',
-      // Blessing choice -> Google Sheet column I (blank for guests who can't come)
-      blessing: isAttending ? formData.blessing : ''
+      blessing: '' // column I is kept in the sheet but no longer asked
     };
 
+    submittingRef.current = true;
     setIsSubmitting(true);
+    setError(null);
 
-    const isPlaceholder =
-      !RSVP_ENDPOINT || RSVP_ENDPOINT.includes('YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL');
-
-    // If using the placeholder endpoint in development/preview, simulate success
-    if (isPlaceholder) {
-      console.info(
-        'RSVP_ENDPOINT is set to the default placeholder. Simulating successful submission. Deploy the Google Apps Script in google-apps-script/Code.gs to connect your live Google Sheet!'
-      );
-      setTimeout(() => {
-        setSubmittedData(payload);
-        setIsSubmitting(false);
-        setIsSuccess(true);
-      }, 750);
-      return;
-    }
+    const succeed = () => {
+      hasNavigatedRef.current = true;
+      setSubmittedData(payload);
+      setIsSuccess(true);
+    };
+    const fail = (message) =>
+      setError({ message: message || 'Something went wrong while sending your RSVP. Please try again, or reply on WhatsApp.' });
 
     try {
-      // POST with text/plain prevents CORS preflight OPTIONS failure with Google Apps Script
-      const response = await fetch(RSVP_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8'
-        },
-        body: JSON.stringify(payload)
-      });
+      if (!RSVP_ENDPOINT || RSVP_ENDPOINT.includes('YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL')) {
+        // Local preview without a sheet: simulate success
+        await new Promise((r) => setTimeout(r, 600));
+        succeed();
+        return;
+      }
+
+      let response;
+      try {
+        // text/plain avoids a CORS preflight that Google Apps Script can't answer
+        response = await fetch(RSVP_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+      } catch (networkErr) {
+        // Only when the request itself failed: retry once in no-cors mode (reply can't be read)
+        console.warn('RSVP request failed, retrying in no-cors mode:', networkErr);
+        await fetch(RSVP_ENDPOINT, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        succeed();
+        return;
+      }
 
       let json = null;
       try {
         json = await response.json();
-      } catch (parseErr) {
-        // Redirection might obscure body in some browsers, but execution succeeds
+      } catch {
+        // An unreadable reply after the redirect still means the script ran
       }
-
-      if (json && json.success === false) {
-        throw new Error(json.message || 'Unable to submit RSVP');
+      // The sheet answered but said no (busy, or a field it rejected): show it, never resend
+      if ((json && json.success === false) || (!json && !response.ok)) {
+        fail(json?.message);
+        return;
       }
-
-      setSubmittedData(payload);
-      setIsSuccess(true);
+      succeed();
     } catch (err) {
-      console.warn('Standard fetch encountered an issue, attempting safe no-cors mode:', err);
-      // Fallback with mode: 'no-cors' guarantees submission even if 302 redirect has CORS header restriction
-      try {
-        await fetch(RSVP_ENDPOINT, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8'
-          },
-          body: JSON.stringify(payload)
-        });
-        setSubmittedData(payload);
-        setIsSuccess(true);
-      } catch (fallbackErr) {
-        console.error('RSVP Submission failed:', fallbackErr);
-        setFormStatus({
-          type: 'error',
-          message: 'Something went wrong while sending your RSVP. Please try again or use WhatsApp RSVP.'
-        });
-      }
+      console.error('RSVP submission failed:', err);
+      fail();
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
-  const handleResetForm = () => {
+  const onSubmitPage1 = (e) => {
+    e.preventDefault();
+    const problem = validatePage1();
+    if (problem) return setError(problem);
+    if (isDeclining) return send(); // guests who can't come are done here
+    goToPage(2);
+  };
+
+  const onSubmitPage2 = (e) => {
+    e.preventDefault();
+    const problem = validatePage1() || validatePage2();
+    if (problem) {
+      if (problem.field === 'attending' || problem.field === 'fullName') goToPage(1);
+      setError(problem);
+      return;
+    }
+    send();
+  };
+
+  const startOver = () => {
     setIsSuccess(false);
     setSubmittedData(null);
+    setShowDeclineNote(false);
     setFormData(INITIAL_FORM);
-    goTo(0);
+    goToPage(1);
   };
 
-  // WhatsApp RSVP link message (independent of Google Sheets submission)
-  const whatsappDirectMsg = encodeURIComponent(
-    `Hi Prithvi & Harshini, we joyfully confirm our presence for your wedding celebrations!`
+  const errorId = 'rsvpError';
+  const invalid = (field) => (error?.field === field ? { 'aria-invalid': true, 'aria-describedby': errorId } : {});
+  const errorBox = error && (
+    <p id={errorId} className="rsvp2-error" role="alert">
+      {error.message}
+    </p>
   );
 
-  const headingId = `rsvpQuestion-${current}`;
-  // Numbered progress with ornamental markers; it reflects the current flow (7 for Yes, 3 for No)
-  const progressFraction = flow.length > 1 ? qIndex / (flow.length - 1) : 1;
-  const progress = (
-    <div
-      className="rsvp-progress"
-      role="progressbar"
-      aria-label="RSVP progress"
-      aria-valuemin={1}
-      aria-valuemax={flow.length}
-      aria-valuenow={qIndex + 1}
-      aria-valuetext={`Question ${qIndex + 1} of ${flow.length}`}
-    >
-      <span className="rsvp-progress-count" aria-hidden="true">
-        <span className="rsvp-progress-label">Question</span>
-        <span className="rsvp-progress-now">{pad2(qIndex + 1)}</span>
-        <span className="rsvp-progress-of">/ {pad2(flow.length)}</span>
-      </span>
-      <span className="rsvp-progress-track" aria-hidden="true">
-        <span className="rsvp-progress-line">
-          <span className="rsvp-progress-fill" style={{ transform: `scaleX(${progressFraction})` }} />
-        </span>
-        {flow.map((id, i) => (
-          <span
-            key={id}
-            className={`rsvp-progress-marker${i === qIndex ? ' is-current' : ''}${i < qIndex ? ' is-done' : ''}`}
-            style={{ left: `${flow.length > 1 ? (i / (flow.length - 1)) * 100 : 50}%` }}
-          />
-        ))}
-      </span>
-    </div>
-  );
-
-  // Each question fades and rises in, and lifts away quickly on the way out
-  const stepVariants = reduceMotion
-    ? { enter: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.15 } }, leave: { opacity: 0, transition: { duration: 0.1 } } }
+  const pageMotion = reduceMotion
+    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.15 } }
     : {
-        enter: { opacity: 0, y: 14 },
-        show: { opacity: 1, y: 0, transition: { duration: 0.34, ease: EASE_SOFT } },
-        leave: { opacity: 0, y: -10, transition: { duration: 0.16, ease: 'easeIn' } }
+        initial: { opacity: 0, x: 16 },
+        animate: { opacity: 1, x: 0, transition: { duration: 0.28, ease: EASE_SOFT } },
+        exit: { opacity: 0, x: -16, transition: { duration: 0.16, ease: 'easeIn' } }
       };
-  const stepMotion = {
-    variants: stepVariants,
-    initial: 'enter',
-    animate: 'show',
-    exit: 'leave',
-    onAnimationStart: (label) => {
-      if (label === 'show' && hasNavigatedRef.current) stepHeadingRef.current?.focus({ preventScroll: true });
-    }
-  };
 
-  // Header: logo, eyebrow, title, script line, divider and note arrive in turn
-  const headerItem = reduceMotion
-    ? { hide: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.3 } } }
-    : { hide: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE_SOFT } } };
-  const headerContainer = { hide: {}, show: { transition: { staggerChildren: reduceMotion ? 0 : 0.09, delayChildren: 0.1 } } };
+  const waLink = (data) =>
+    whatsappHref({ attending: data.attending ?? data.attendance, name: (data.fullName || '').trim(), guests: Number(data.guestCount) || 0 });
+
+  const guests = Number(formData.guestCount) || 1;
 
   return (
     <AnimatedSection className="section-block rsvp-section rsvp-lux" id="rsvp">
       <RsvpAmbience targetRef={shellRef} reduceMotion={reduceMotion} />
-      <div className="section-container rsvp-compact-shell" ref={shellRef}>
-        <div className="rsvp-editorial-card">
-          {/* Stationery details: hairline inner frame and floral corners */}
+      <div className="section-container rsvp-compact-shell rsvp2-shell" ref={shellRef}>
+        <div className="rsvp-editorial-card rsvp2-card">
           <span className="rsvp-card-frame" aria-hidden="true" />
           {['tl', 'tr', 'bl', 'br'].map((corner) => (
             <img
@@ -627,421 +416,280 @@ export default function RSVP() {
             />
           ))}
 
-          {/* RSVP Header */}
-          <motion.div
-            className="editorial-heading-stack text-center rsvp-header-compact"
-            variants={headerContainer}
-            initial="hide"
-            whileInView="show"
-            viewport={{ once: true, amount: 0.4 }}
-          >
-            <motion.div className="rsvp-crest-dock" variants={headerItem}>
-              <img
-                src={weddingLogo}
-                alt="Prithvi Raj & Harshini Wedding Logo"
-                className="rsvp-crest-logo"
-              />
-            </motion.div>
-            <motion.p className="editorial-eyebrow" variants={headerItem}>A LITTLE NOTE BEFORE THE CELEBRATION</motion.p>
-            <motion.h2 className="editorial-main-title rsvp-title-compact" variants={headerItem}>RSVP</motion.h2>
-            <motion.span className="editorial-script-accent rsvp-script-compact" variants={headerItem}>your gracious presence requested</motion.span>
-            <motion.div className="gold-divider-flourish flourish-compact" aria-hidden="true" variants={headerItem}>
-              <span className="flourish-line" />
-              <span className="flourish-node">❈ ❖ ❈</span>
-              <span className="flourish-line" />
-            </motion.div>
-            <motion.p className="rsvp-gentle-note" variants={headerItem}>
-              Kindly confirm your presence by 15th January 2027 to help us welcome you with traditional hospitality.
-            </motion.p>
-          </motion.div>
+          <header className="rsvp2-header">
+            <img src={weddingLogo} alt="Prithvi Raj & Harshini wedding monogram" className="rsvp2-logo" width="64" height="64" />
+            <h2 className="rsvp2-title">We&apos;d Love to Have You!</h2>
+            <p className="rsvp2-lead">
+              Your presence would make our celebrations complete. Kindly reply by <strong>15th January 2027</strong>.
+            </p>
+          </header>
 
-          {/* Form or Confirmation State */}
           {!isSuccess ? (
-            <form id="rsvpForm" className="rsvp-form-grid" onSubmit={handleSubmit} noValidate>
-              <AnimatePresence mode="wait" initial={false}>
-              {/* Question 1: attendance (YES / NO with the playful NO) */}
-              {current === 'attend' && (
-                <motion.div className="rsvp-step" key="attend" {...stepMotion}>
-                  {progress}
-                  <h3 className="rsvp-step-question" id={headingId} ref={stepHeadingRef} tabIndex={-1}>
-                    {QUESTIONS.attend}
-                  </h3>
-                  <div
-                    className={`rsvp-yesno-row${noJoke === 'running' ? ' is-playing' : ''}`}
-                    role="group"
-                    aria-labelledby={headingId}
-                    ref={yesNoRowRef}
-                  >
-                    <button
-                      type="button"
-                      ref={yesBtnRef}
-                      className={`rsvp-yesno-btn yes ${formData.attending === 'Joyfully Accept' ? 'selected' : ''}`}
-                      onClick={() => chooseAttendance('Joyfully Accept')}
-                      aria-pressed={formData.attending === 'Joyfully Accept'}
-                    >
-                      <span className="rsvp-choice-icon" aria-hidden="true">
-                        <Check size={13} strokeWidth={2.6} />
-                      </span>
-                      <span className="rsvp-choice-label">Yes, absolutely!</span>
-                      <RoseSprig className="rsvp-choice-floral" />
+            <AnimatePresence mode="wait" initial={false}>
+              {page === 1 ? (
+                <motion.form key="page1" className="rsvp2-form" onSubmit={onSubmitPage1} noValidate {...pageMotion}>
+                  <p className="rsvp2-step" ref={focusRef} tabIndex={-1}>
+                    {isDeclining ? 'Just one step' : 'Step 1 of 2'}
+                  </p>
+
+                  <fieldset className="rsvp2-fieldset" {...invalid('attending')}>
+                    <legend className="rsvp2-question">Will you be joining us?</legend>
+                    <div className="rsvp2-choices">
+                      <button
+                        type="button"
+                        className={`rsvp2-choice${isAttending ? ' is-selected' : ''}`}
+                        aria-pressed={isAttending}
+                        onClick={() => chooseAttendance(ACCEPT)}
+                      >
+                        <span className="rsvp2-choice-mark" aria-hidden="true"><Check size={14} strokeWidth={2.6} /></span>
+                        <span>Yes, I&apos;ll be there!</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`rsvp2-choice rsvp2-choice--no${isDeclining ? ' is-selected' : ''}`}
+                        aria-pressed={isDeclining}
+                        onClick={() => chooseAttendance(DECLINE)}
+                      >
+                        <span className="rsvp2-choice-mark" aria-hidden="true"><X size={14} strokeWidth={2.6} /></span>
+                        <span>Sorry, I&apos;ll miss it.</span>
+                      </button>
+                    </div>
+                  </fieldset>
+
+                  <div className="rsvp2-field">
+                    <label htmlFor="fullName" className="rsvp2-label">Full name</label>
+                    <input
+                      id="fullName"
+                      name="fullName"
+                      type="text"
+                      className="rsvp2-input"
+                      placeholder="Your full name"
+                      value={formData.fullName}
+                      onChange={(e) => update('fullName', e.target.value)}
+                      autoComplete="name"
+                      autoCapitalize="words"
+                      enterKeyHint={isDeclining ? 'send' : 'next'}
+                      disabled={isSubmitting}
+                      {...invalid('fullName')}
+                    />
+                  </div>
+
+                  {isDeclining && (
+                    <div className="rsvp2-field">
+                      {showDeclineNote ? (
+                        <>
+                          <label htmlFor="wishesMessage" className="rsvp2-label">
+                            A note for the couple <span className="rsvp2-optional">(optional)</span>
+                          </label>
+                          <textarea
+                            id="wishesMessage"
+                            name="wishesMessage"
+                            className="rsvp2-input rsvp2-textarea"
+                            rows="3"
+                            placeholder="A wish, a blessing, or anything you'd like to tell us."
+                            value={formData.wishesMessage}
+                            onChange={(e) => update('wishesMessage', e.target.value)}
+                            disabled={isSubmitting}
+                          />
+                        </>
+                      ) : (
+                        <button type="button" className="rsvp2-link" onClick={() => setShowDeclineNote(true)}>
+                          + Add a note for the couple (optional)
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {errorBox}
+
+                  <div className="rsvp2-actions">
+                    <button type="submit" className="rsvp2-btn rsvp2-btn--primary" disabled={isSubmitting} aria-busy={isSubmitting}>
+                      {isDeclining ? (
+                        isSubmitting ? (
+                          <><Loader2 size={16} className="btn-spinner-icon" aria-hidden="true" /><span>Sending…</span></>
+                        ) : (
+                          <><Send size={15} strokeWidth={2} aria-hidden="true" /><span>Send response</span></>
+                        )
+                      ) : (
+                        <><span>Continue</span><ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" /></>
+                      )}
                     </button>
-                    <motion.button
-                      type="button"
-                      ref={noBtnRef}
-                      className={`rsvp-yesno-btn no ${formData.attending === 'Regretfully Decline' ? 'selected' : ''}`}
-                      onPointerMove={handleNoPointerMove}
-                      onPointerDown={handleNoReach}
-                      onClick={handleNoClick}
-                      aria-pressed={formData.attending === 'Regretfully Decline'}
-                      animate={{ x: noOffset.x, y: noOffset.y }}
-                      transition={{ type: 'spring', stiffness: 240, damping: 20, mass: 0.8 }}
-                    >
-                      <span className="rsvp-choice-icon" aria-hidden="true">
-                        <X size={13} strokeWidth={2.6} />
-                      </span>
-                      <span className="rsvp-choice-label">Sorry, I&apos;ll miss it.</span>
-                    </motion.button>
-                    {noJoke === 'running' && (
-                      <p className="rsvp-yesno-hint" aria-hidden="true">
-                        Hmm… are you sure?
-                      </p>
+                    {isDeclining && (
+                      <a className="rsvp2-btn rsvp2-btn--whatsapp" href={waLink(formData)} target="_blank" rel="noreferrer">
+                        <WhatsAppIcon size={17} />
+                        <span>Reply on WhatsApp</span>
+                      </a>
                     )}
                   </div>
-                </motion.div>
-              )}
+                </motion.form>
+              ) : (
+                <motion.form key="page2" className="rsvp2-form" onSubmit={onSubmitPage2} noValidate {...pageMotion}>
+                  <p className="rsvp2-step" ref={focusRef} tabIndex={-1}>Step 2 of 2</p>
 
-              {/* Questions 2 onwards: one at a time, Back / Continue */}
-              {current !== 'attend' && (
-                <motion.div className="rsvp-step" key={current} {...stepMotion}>
-                  {progress}
-                  <h3 className="rsvp-step-question" id={headingId} ref={stepHeadingRef} tabIndex={-1}>
-                    {QUESTIONS[current]}
-                  </h3>
-
-                  {current === 'name' && (
-                    <div className="form-control-pod rsvp-step-field">
-                      <input
-                        type="text"
-                        id="fullName"
-                        name="fullName"
-                        aria-labelledby={headingId}
-                        placeholder="Your full name"
-                        value={formData.fullName}
-                        onChange={handleChange}
-                        disabled={isSubmitting}
-                        autoComplete="name"
-                      />
+                  <div className="rsvp2-field">
+                    <p className="rsvp2-label" id="guestCountLabel">How many guests, including you?</p>
+                    <div className="rsvp2-stepper" role="group" aria-labelledby="guestCountLabel">
+                      <button
+                        type="button"
+                        className="rsvp2-stepper-btn"
+                        onClick={() => stepGuests(-1)}
+                        disabled={isSubmitting || guests <= 1}
+                        aria-label="One fewer guest"
+                      >
+                        <Minus size={18} strokeWidth={2.2} aria-hidden="true" />
+                      </button>
+                      <output className="rsvp2-stepper-value" aria-live="polite" {...invalid('guestCount')}>
+                        <strong>{guests}</strong> {guests === 1 ? 'guest' : 'guests'}
+                      </output>
+                      <button
+                        type="button"
+                        className="rsvp2-stepper-btn"
+                        onClick={() => stepGuests(1)}
+                        disabled={isSubmitting || guests >= MAX_GUESTS}
+                        aria-label="One more guest"
+                      >
+                        <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+                      </button>
                     </div>
-                  )}
+                  </div>
 
-                  {current === 'phone' && (
-                    <div className="form-control-pod rsvp-step-field">
-                      <input
-                        type="tel"
-                        id="phoneNumber"
-                        name="phoneNumber"
-                        aria-labelledby={headingId}
-                        placeholder="Your phone number"
-                        value={formData.phoneNumber}
-                        onChange={handleChange}
-                        disabled={isSubmitting}
-                        autoComplete="tel"
-                        inputMode="tel"
-                      />
-                    </div>
-                  )}
-
-                  {current === 'guests' && (
-                    <div className="form-control-pod rsvp-step-field">
-                      <input
-                        type="number"
-                        id="guestCount"
-                        name="guestCount"
-                        aria-labelledby={headingId}
-                        min="1"
-                        max="25"
-                        inputMode="numeric"
-                        placeholder="Number of guests attending"
-                        value={formData.guestCount}
-                        onChange={handleChange}
-                        disabled={isSubmitting}
-                      />
-                    </div>
-                  )}
-
-                  {current === 'events' && (
-                    <>
-                      <p className="rsvp-step-helper">Select all the events you plan to join.</p>
-                      <div className="rsvp-quiz-options rsvp-quiz-options--single" role="group" aria-labelledby={headingId}>
-                        {EVENT_OPTIONS.map((eventName) => {
-                          const selected = formData.events.includes(eventName);
-                          return (
-                            <button
-                              key={eventName}
-                              type="button"
-                              role="checkbox"
-                              aria-checked={selected}
-                              className={`rsvp-quiz-option is-check${selected ? ' selected' : ''}`}
-                              onClick={() => toggleEvent(eventName)}
-                            >
-                              <span className="rsvp-quiz-radio rsvp-quiz-check" aria-hidden="true">
-                                {selected && <Check size={12} strokeWidth={3} />}
-                              </span>
-                              <span>{eventName}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-
-                  {current === 'blessing' && (
-                    <div className="rsvp-quiz-options rsvp-quiz-options--single" role="radiogroup" aria-labelledby={headingId}>
-                      {BLESSING_OPTIONS.map(({ value, Icon }) => {
-                        const selected = formData.blessing === value;
+                  <fieldset className="rsvp2-field rsvp2-fieldset" {...invalid('events')}>
+                    <legend className="rsvp2-label">Which celebrations will you attend?</legend>
+                    <div className="rsvp2-events">
+                      {EVENT_OPTIONS.map((eventName) => {
+                        const checked = formData.events.includes(eventName);
+                        const [title, date] = eventName.split(' — ');
                         return (
                           <button
-                            key={value}
+                            key={eventName}
                             type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            className={`rsvp-quiz-option rsvp-blessing-option${selected ? ' selected' : ''}`}
-                            onClick={() => chooseBlessing(value)}
+                            role="checkbox"
+                            aria-checked={checked}
+                            className={`rsvp2-event${checked ? ' is-checked' : ''}`}
+                            onClick={() => toggleEvent(eventName)}
+                            disabled={isSubmitting}
                           >
-                            <span className="rsvp-blessing-icon" aria-hidden="true">
-                              <Icon size={18} strokeWidth={1.7} />
-                            </span>
-                            <span className="rsvp-blessing-label">{value}</span>
-                            <span className="rsvp-quiz-radio" aria-hidden="true">
-                              {selected && <Check size={12} strokeWidth={3} />}
-                            </span>
+                            <span className="rsvp2-event-box" aria-hidden="true">{checked && <Check size={13} strokeWidth={3} />}</span>
+                            <span className="rsvp2-event-title">{title}</span>
+                            <span className="rsvp2-event-date">{date}</span>
                           </button>
                         );
                       })}
                     </div>
-                  )}
+                  </fieldset>
 
-                  {current === 'note' && (
-                    <>
-                      <p className="rsvp-step-helper" id="rsvpNoteHelp">
-                        A wish, a blessing, a piece of advice, or anything you&apos;d like to tell us.
-                      </p>
-                      <div className="form-control-pod rsvp-step-field">
-                        <textarea
-                          id="wishesMessage"
-                          name="wishesMessage"
-                          rows="3"
-                          aria-labelledby={headingId}
-                          aria-describedby="rsvpNoteHelp"
-                          value={formData.wishesMessage}
-                          onChange={handleChange}
-                          disabled={isSubmitting}
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {isLastQuestion ? (
-                    <>
-                      <div className="form-actions-row">
-                        <button
-                          type="submit"
-                          className="submit-action-btn"
-                          id="submitRsvpBtn"
-                          disabled={isSubmitting}
-                          aria-busy={isSubmitting}
-                        >
-                          {isSubmitting ? (
-                            <>
-                              <Loader2 size={15} className="btn-spinner-icon" />
-                              <span>SENDING RSVP...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Send size={14} strokeWidth={2} />
-                              <span>SEND RSVP</span>
-                            </>
-                          )}
-                        </button>
-
-                        <a
-                          id="whatsappDirectLink"
-                          href={`https://wa.me/919025228713?text=${whatsappDirectMsg}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="whatsapp-action-btn"
-                        >
-                          <WhatsAppIcon size={16} />
-                          <span>WhatsApp RSVP</span>
-                        </a>
-                      </div>
-                      <button
-                        type="button"
-                        className="rsvp-step-back rsvp-step-back--details"
-                        onClick={() => goTo(qIndex - 1)}
-                        disabled={isSubmitting}
-                      >
-                        <ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" />
-                        <span>Back</span>
-                      </button>
-                    </>
-                  ) : (
-                    <div className="rsvp-step-nav">
-                      <button type="button" className="rsvp-step-back" onClick={() => goTo(qIndex - 1)}>
-                        <ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" />
-                        <span>Back</span>
-                      </button>
-                      <button type="submit" className="rsvp-step-next">
-                        <span>Continue</span>
-                        <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-                </motion.div>
-              )}
-              </AnimatePresence>
-
-              {formStatus && (
-                <div
-                  className={`feedback-box ${formStatus.type}`}
-                  aria-live="polite"
-                >
-                  {formStatus.message}
-                </div>
-              )}
-            </form>
-          ) : (
-            /* Luxury Confirmation State */
-            <div className="rsvp-confirmation-card" role="status" aria-live="polite">
-              <div className="rsvp-success-crest-badge">
-                <div className="rsvp-check-ring">
-                  <Check size={28} strokeWidth={2.6} className="rsvp-check-glyph" />
-                </div>
-              </div>
-
-              <div className="gold-divider-flourish flourish-compact" aria-hidden="true">
-                <span className="flourish-line" />
-                <span className="flourish-node">❈ ❖ ❈</span>
-                <span className="flourish-line" />
-              </div>
-
-              <p className="rsvp-confirmation-greeting">
-                Dear <span className="rsvp-guest-name">{submittedData?.fullName}</span>,
-              </p>
-
-              <h3 className="rsvp-confirmation-heading" ref={stepHeadingRef} tabIndex={-1}>
-                {submittedData?.attendance === 'Joyfully Accept'
-                  ? "Yay! Can't wait to celebrate with you!"
-                  : "We'll miss you! Thank you for letting us know."}
-              </h3>
-
-              <p className="rsvp-confirmation-text">
-                {submittedData?.attendance === 'Joyfully Accept'
-                  ? 'Your RSVP has been received.'
-                  : 'Your response has been received.'}
-              </p>
-
-              {/* RSVP Receipt Details */}
-              <div className="rsvp-confirmation-summary">
-                <div className="summary-pill-group">
-                  <span className={`summary-pill ${submittedData?.attendance === 'Joyfully Accept' ? 'attendance-pill-accept' : 'attendance-pill-decline'}`}>
-                    {submittedData?.attendance === 'Joyfully Accept' ? (
-                      <Check size={12} strokeWidth={2.4} />
-                    ) : (
-                      <X size={12} strokeWidth={2.4} />
-                    )}
-                    {submittedData?.attendance}
-                  </span>
-
-                  {submittedData?.attendance === 'Joyfully Accept' && (
-                    <>
-                      <span className="summary-pill guests-pill">
-                        {submittedData?.guestCount} {submittedData?.guestCount === 1 ? 'Guest' : 'Guests'}
-                      </span>
-                      {String(submittedData?.events || '')
-                        .split(', ')
-                        .filter(Boolean)
-                        .map((eventName) => (
-                          <span key={eventName} className="summary-pill events-pill">
-                            {eventName}
-                          </span>
-                        ))}
-                    </>
-                  )}
-                </div>
-
-                {submittedData?.attendance === 'Joyfully Accept' && submittedData?.blessing && (
-                  <p className="summary-blessing">
-                    {(() => {
-                      const Icon = blessingIcon(submittedData.blessing);
-                      return Icon ? <Icon size={15} strokeWidth={1.8} aria-hidden="true" /> : null;
-                    })()}
-                    <span>{submittedData.blessing}</span>
-                  </p>
-                )}
-
-                {submittedData?.wishes && (
-                  <div className="summary-wishes-quote">
-                    &ldquo;{submittedData.wishes}&rdquo;
+                  <div className="rsvp2-field">
+                    <label htmlFor="phoneNumber" className="rsvp2-label">
+                      Phone number <span className="rsvp2-optional">(optional)</span>
+                    </label>
+                    <input
+                      id="phoneNumber"
+                      name="phoneNumber"
+                      type="tel"
+                      className="rsvp2-input"
+                      placeholder="So we can reach you on the day"
+                      value={formData.phoneNumber}
+                      onChange={(e) => update('phoneNumber', e.target.value)}
+                      autoComplete="tel"
+                      inputMode="tel"
+                      enterKeyHint="next"
+                      disabled={isSubmitting}
+                      {...invalid('phoneNumber')}
+                    />
                   </div>
-                )}
-              </div>
 
-              {/* Action Buttons in Confirmation State */}
-              <div className="rsvp-confirmation-actions">
-                <button
-                  type="button"
-                  className="rsvp-reset-action-btn"
-                  onClick={handleResetForm}
-                >
-                  <RotateCcw size={13} strokeWidth={2.2} />
-                  <span>Submit Another Response</span>
-                </button>
+                  <div className="rsvp2-field">
+                    <label htmlFor="wishesMessage" className="rsvp2-label">
+                      Message <span className="rsvp2-optional">(optional)</span>
+                    </label>
+                    <textarea
+                      id="wishesMessage"
+                      name="wishesMessage"
+                      className="rsvp2-input rsvp2-textarea"
+                      rows="3"
+                      placeholder="A wish, a blessing, or anything you'd like to tell us."
+                      value={formData.wishesMessage}
+                      onChange={(e) => update('wishesMessage', e.target.value)}
+                      disabled={isSubmitting}
+                    />
+                  </div>
 
-                <a
-                  href={`https://wa.me/919025228713?text=${whatsappDirectMsg}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="whatsapp-action-btn confirmation-wa-btn"
-                >
-                  <WhatsAppIcon size={16} />
-                  <span>WhatsApp RSVP</span>
+                  {errorBox}
+
+                  <div className="rsvp2-actions">
+                    <button type="submit" className="rsvp2-btn rsvp2-btn--primary" disabled={isSubmitting} aria-busy={isSubmitting}>
+                      {isSubmitting ? (
+                        <><Loader2 size={16} className="btn-spinner-icon" aria-hidden="true" /><span>Sending…</span></>
+                      ) : (
+                        <><Send size={15} strokeWidth={2} aria-hidden="true" /><span>Send RSVP</span></>
+                      )}
+                    </button>
+                    <a className="rsvp2-btn rsvp2-btn--whatsapp" href={waLink(formData)} target="_blank" rel="noreferrer">
+                      <WhatsAppIcon size={17} />
+                      <span>WhatsApp RSVP</span>
+                    </a>
+                    <button type="button" className="rsvp2-btn rsvp2-btn--ghost" onClick={() => goToPage(1)} disabled={isSubmitting}>
+                      <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Back</span>
+                    </button>
+                  </div>
+                </motion.form>
+              )}
+            </AnimatePresence>
+          ) : (
+            <motion.div className="rsvp2-success" role="status" {...pageMotion}>
+              <span className="rsvp2-success-mark" aria-hidden="true"><Check size={26} strokeWidth={2.6} /></span>
+              <h3 className="rsvp2-success-title" ref={focusRef} tabIndex={-1}>
+                Thank you! Your response has been received.
+              </h3>
+              <p className="rsvp2-success-text">
+                {submittedData?.attendance === ACCEPT
+                  ? `Dear ${submittedData?.fullName}, we can't wait to celebrate with you.`
+                  : `Dear ${submittedData?.fullName}, we'll miss you, and thank you for letting us know.`}
+              </p>
+              {submittedData?.attendance === ACCEPT && (
+                <ul className="rsvp2-summary">
+                  <li>{submittedData.guestCount} {submittedData.guestCount === 1 ? 'guest' : 'guests'}</li>
+                  {(submittedData.events === 'All Events' ? EVENT_OPTIONS : submittedData.events.split(', ')).map((ev) => (
+                    <li key={ev}>{ev}</li>
+                  ))}
+                </ul>
+              )}
+              <div className="rsvp2-actions">
+                <a className="rsvp2-btn rsvp2-btn--whatsapp" href={waLink(submittedData || {})} target="_blank" rel="noreferrer">
+                  <WhatsAppIcon size={17} />
+                  <span>Also tell us on WhatsApp</span>
                 </a>
+                <button type="button" className="rsvp2-btn rsvp2-btn--ghost" onClick={startOver}>
+                  <RotateCcw size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Send another response</span>
+                </button>
               </div>
-            </div>
+            </motion.div>
           )}
 
-          {/* Venue directions (always visible, same destinations as before) */}
-          <div className="rsvp-venues">
-            <p className="rsvp-venues-eyebrow">
-              <span className="rsvp-venues-line" aria-hidden="true" />
-              Venue Directions
-              <span className="rsvp-venues-line" aria-hidden="true" />
-            </p>
-            <div className="rsvp-venue-list">
+          <nav className="rsvp2-venues" aria-label="Venue directions">
+            <p className="rsvp2-venues-title">Venue directions</p>
+            <div className="rsvp2-venue-list">
               {VENUES.map((venue) => (
                 <a
                   key={venue.url}
                   href={venue.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="rsvp-venue-btn"
-                  aria-label={`${venue.name} · ${venue.city}: open directions in Google Maps`}
+                  className="rsvp2-venue"
+                  aria-label={`${venue.name}, ${venue.city} (${venue.when}): open directions in Google Maps`}
                 >
-                  <span className="rsvp-venue-pin" aria-hidden="true">
-                    <VenuePinIcon />
+                  <span className="rsvp-venue-pin" aria-hidden="true"><VenuePinIcon /></span>
+                  <span className="rsvp2-venue-text">
+                    <span className="rsvp2-venue-name">{venue.name}</span>
+                    <span className="rsvp2-venue-meta">{venue.city} · <span className="rsvp2-nowrap">{venue.when}</span></span>
                   </span>
-                  <span className="rsvp-venue-text">
-                    <span className="rsvp-venue-name">{venue.name}</span>
-                    <span className="rsvp-venue-city">{venue.place}</span>
-                  </span>
-                  <span className="rsvp-venue-arrow" aria-hidden="true">
-                    <ArrowUpRight size={12} strokeWidth={1.8} />
-                  </span>
+                  <ArrowUpRight size={14} strokeWidth={1.8} className="rsvp2-venue-arrow" aria-hidden="true" />
                 </a>
               ))}
             </div>
-          </div>
+          </nav>
         </div>
       </div>
     </AnimatedSection>

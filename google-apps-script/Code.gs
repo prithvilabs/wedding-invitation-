@@ -159,16 +159,19 @@ function doPost(e) {
 
     // 7. Append RSVP row to Google Sheet
     // Use apostrophe prefix on mobileNumber to force Google Sheets to treat it as text (preventing leading zero loss)
-    const storedMobile = !mobileNumber ? '' : mobileNumber.startsWith('+') ? mobileNumber : `'${mobileNumber}`;
+    // (also for +country numbers, which Sheets would otherwise turn into a plain number and drop the +)
+    const storedMobile = !mobileNumber ? '' : `'${mobileNumber}`;
+    // Text that starts with = + - or @ would be read by Sheets as a formula: keep it as plain text
+    const asText = (v) => (/^[=+\-@]/.test(v) ? `'${v}` : v);
 
     const newRow = [
       formattedTimestamp,
-      fullName,
+      asText(fullName),
       storedMobile,
       attendance,
       guestCount,
       events,
-      wishes,
+      asText(wishes),
       source,
       blessing
     ];
