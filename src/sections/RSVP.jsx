@@ -683,7 +683,7 @@ export default function RSVP() {
                   <span className="rsvp-venue-pin" aria-hidden="true"><VenuePinIcon /></span>
                   <span className="rsvp2-venue-text">
                     <span className="rsvp2-venue-name">{venue.name}</span>
-                    <span className="rsvp2-venue-meta">{venue.city} · {venue.when}</span>
+                    <span className="rsvp2-venue-meta">{venue.city} · <span className="rsvp2-nowrap">{venue.when}</span></span>
                   </span>
                   <ArrowUpRight size={14} strokeWidth={1.8} className="rsvp2-venue-arrow" aria-hidden="true" />
                 </a>

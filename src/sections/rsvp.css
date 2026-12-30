@@ -1251,3 +1251,7 @@
     transition: none;
   }
 }
+
+.rsvp-lux .rsvp2-nowrap {
+  white-space: nowrap;
+}
