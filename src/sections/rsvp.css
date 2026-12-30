@@ -672,3 +672,127 @@
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Two-step RSVP: field labels, guest stepper, venue dates
+   ========================================================================== */
+
+/* The ornament is decoration only: give it empty alt text so screen readers skip it */
+.rsvp-lux .rsvp-step-question::after {
+  content: '❦';
+  content: '❦' / '';
+}
+
+.rsvp-lux .rsvp-step-field + .rsvp-step-field {
+  margin-top: 12px;
+}
+
+.rsvp-lux .rsvp-field-label,
+.rsvp-lux .form-control-pod label.rsvp-field-label {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  color: var(--crimson-maroon);
+}
+
+.rsvp-lux .rsvp-field-optional {
+  font-size: 0.82rem;
+  color: rgba(110, 19, 35, 0.6);
+}
+
+.rsvp-lux .rsvp-step-nav--end {
+  justify-content: flex-end;
+}
+
+.rsvp-lux [aria-invalid='true'] {
+  border-color: #a8324a !important;
+  box-shadow: 0 0 0 3px rgba(168, 50, 74, 0.14);
+}
+
+.rsvp-lux .rsvp-yesno-row[aria-invalid='true'] {
+  border-radius: 14px;
+}
+
+.rsvp-lux .rsvp-guest-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rsvp-lux .rsvp-guest-stepper input {
+  width: 72px;
+  flex: 0 0 72px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 600;
+  -moz-appearance: textfield;
+}
+
+.rsvp-lux .rsvp-guest-stepper input::-webkit-outer-spin-button,
+.rsvp-lux .rsvp-guest-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.rsvp-lux .rsvp-stepper-btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid rgba(201, 162, 74, 0.6);
+  background: rgba(255, 250, 245, 0.75);
+  color: var(--crimson-maroon);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.rsvp-lux .rsvp-stepper-btn:hover:not(:disabled) {
+  border-color: var(--crimson-maroon);
+  transform: translateY(-1px);
+}
+
+.rsvp-lux .rsvp-stepper-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rsvp-lux .rsvp-stepper-btn:focus-visible {
+  outline: 2px solid rgba(110, 19, 35, 0.45);
+  outline-offset: 2px;
+}
+
+/* Phones first: thumb-sized targets (44px), no zoom-on-focus, and the
+   fixed header never covers the card after a menu jump */
+.rsvp-lux {
+  scroll-margin-top: 72px;
+}
+
+.rsvp-lux .rsvp-step-field input,
+.rsvp-lux .rsvp-step-field textarea {
+  font-size: 16px;
+}
+
+.rsvp-lux .rsvp-step-field input {
+  height: 44px;
+}
+
+.rsvp-lux .rsvp-guest-stepper input {
+  height: 44px;
+}
+
+.rsvp-lux .rsvp-quiz-option.is-check {
+  min-height: 44px;
+}
+
+.rsvp-lux .rsvp-step-back,
+.rsvp-lux .rsvp-step-next {
+  min-height: 44px;
+}
