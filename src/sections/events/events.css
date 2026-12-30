@@ -957,7 +957,7 @@
   .cal-month th { font-size: 0.82rem; padding-bottom: 4px; }
   .cal-cell { height: 38px; font-size: 1.08rem; }
   .cal-date { --size: 32px; }
-  .cal-date::before { inset: -7px -4px; }
+  .cal-date::before { inset: -7px -6px; } /* 44px wide tap area on phones */
   .cal-binding { top: -22px; left: 9%; right: 9%; }
   .cal-ring { width: 25px; height: 43px; }
   .cal-flower--top { width: 78px; left: -34px; top: -38px; }
@@ -1046,5 +1046,16 @@
   .evt-save-chevron,
   .evt-nav-btn {
     transition: none;
+  }
+}
+
+/* Phones: the subtitle sits over the flower bush, so give it a soft ivory glow to stay readable */
+@media (max-width: 600px) {
+  .evt-heading-lead {
+    font-weight: 600;
+    text-shadow:
+      0 0 4px rgba(255, 248, 240, 0.95),
+      0 0 12px rgba(255, 248, 240, 0.85),
+      0 0 22px rgba(255, 244, 232, 0.6);
   }
 }
