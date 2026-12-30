@@ -17,7 +17,7 @@ import AnimatedSection from '../animations/AnimatedSection';
 import petalSoft from '../../assets/petal_2.png';
 import petalDeep from '../../assets/petal_4.png';
 import './rsvp.css';
-import weddingLogo from '../assets/wedding-logo.png';
+import weddingLogo from '../assets/wedding-logo.webp';
 
 // Google Apps Script Web App Endpoint for RSVP Submissions
 const RSVP_ENDPOINT =

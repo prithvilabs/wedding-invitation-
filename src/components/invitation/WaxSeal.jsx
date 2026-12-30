@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { waxSealVariants } from '../../animations/variants';
-import weddingLogo from '../../assets/wedding-logo.png';
+import weddingLogo from '../../assets/wedding-logo.webp';
 
 export default function WaxSeal({ onBreak, isBreaking = false }) {
   const handleKeyDown = (e) => {

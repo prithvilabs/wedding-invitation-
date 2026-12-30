@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import WaxSeal from './WaxSeal';
 import { envelopeModalVariants, envelopeFlapVariants } from '../../animations/variants';
-import weddingLogo from '../../assets/wedding-logo.png';
+import weddingLogo from '../../assets/wedding-logo.webp';
 
 export default function Envelope({ openingState, onOpen, onFlapComplete }) {
   const isOpening = openingState === 'OPENING';

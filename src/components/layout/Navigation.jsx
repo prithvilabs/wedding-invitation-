@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
-import weddingLogo from '../../assets/wedding-logo.png';
+import weddingLogo from '../../assets/wedding-logo.webp';
 
 export default function Navigation({ isVisible = true }) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
