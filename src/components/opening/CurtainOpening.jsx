@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import weddingLogo from '../../assets/wedding-logo.png';
+import weddingLogo from '../../assets/wedding-logo.webp';
 import './CurtainOpening.css';
 
 /*

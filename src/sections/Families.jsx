@@ -2,8 +2,8 @@ import React, { useRef } from 'react';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { MapPin } from 'lucide-react';
 import AnimatedSection from '../animations/AnimatedSection';
-import groomPeekSrc from '../assets/groom-peek.png';
-import bridePeekSrc from '../assets/bride-peek.png';
+import groomPeekSrc from '../assets/groom-peek.webp';
+import bridePeekSrc from '../assets/bride-peek.webp';
 
 const ASSET_BASE = import.meta.env.BASE_URL;
 

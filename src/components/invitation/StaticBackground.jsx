@@ -1,5 +1,5 @@
 import React from 'react';
-import backdropImg from '../../assets/backdrop.png';
+import backdropImg from '../../assets/backdrop.webp';
 
 /**
  * StaticBackground Layer

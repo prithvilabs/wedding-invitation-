@@ -21,7 +21,7 @@ export function MusicProvider({ children }) {
     const audio = new Audio(weddingSong);
     audio.loop = true;
     audio.volume = 0.35;
-    audio.preload = 'auto';
+    audio.preload = 'none'; // fetched on the first tap that starts the music, not on page load
     audioRef.current = audio;
 
     // 2. Synchronize Event Listeners
